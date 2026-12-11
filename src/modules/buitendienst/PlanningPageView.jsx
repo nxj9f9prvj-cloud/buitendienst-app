@@ -10,6 +10,7 @@ import { useWerkbonnen } from '../../hooks/useWerkbonnen'
 import { useArtikelen } from '../../hooks/useArtikelen'
 import { useWerkbonLog, logTijdRegistratie } from '../../hooks/useWerkbonLog'
 import { formatDateNL } from '../../lib/formatDateNL'
+import { fetchPlanningMededelingen, mededelingenForDay } from '../../lib/planningMededelingen'
 import { sendRapportageToKlant } from '../../lib/sendRapportageToKlant'
 import { useOrganisatie } from '../../hooks/useOrganisatie'
 import { useErpRole } from '../../auth/useErpRole'
@@ -516,6 +517,8 @@ export default function MijnPlanningPage() {
     enabled: false,
     artikelnummer: BRANDSTOFTOESLAG_ARTIKELNUMMER,
   });
+  const [mededelingen, setMededelingen] = useState([]);
+  const [mededelingenOpen, setMededelingenOpen] = useState(false);
 
   // handtekening (canvas data URL; optioneel, veld verborgen tot knop "handtekening toevoegen")
   const [handtekeningDataUrl, setHandtekeningDataUrl] = useState("");
@@ -601,6 +604,33 @@ export default function MijnPlanningPage() {
     loadBrandstofSettings();
     return () => {
       cancelled = true;
+    };
+  }, [organisatieId]);
+
+  // Planbord-mededelingen: alleen lezen, zelfde rij als binnendienst.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMededelingen() {
+      try {
+        const list = await fetchPlanningMededelingen(supabase, organisatieId);
+        if (!cancelled) setMededelingen(list);
+      } catch (err) {
+        console.warn('Mededelingen laden mislukt:', err?.message || err);
+        if (!cancelled) setMededelingen([]);
+      }
+    }
+
+    loadMededelingen();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadMededelingen();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const poll = setInterval(loadMededelingen, 60000);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(poll);
     };
   }, [organisatieId]);
 
@@ -2202,6 +2232,10 @@ export default function MijnPlanningPage() {
             {user.email} &middot; {medewerker?.naam || "—"}
           </div>
         </div>
+        <MededelingenIconButton
+          count={mededelingenForDay(mededelingen, ymd(new Date())).length}
+          onClick={() => setMededelingenOpen(true)}
+        />
       </div>
 
       {medewerkerErr ? <div style={{ color: "red", marginBottom: 10, fontSize: 13 }}>{medewerkerErr}</div> : null}
@@ -3257,6 +3291,12 @@ export default function MijnPlanningPage() {
 
       </div>
       {renderBottomNav()}
+      {mededelingenOpen ? (
+        <MededelingenSheet
+          items={mededelingenForDay(mededelingen, ymd(new Date()))}
+          onClose={() => setMededelingenOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -3370,6 +3410,142 @@ function SettingsSelectRow({ label, sublabel, value, options, onChange }) {
         ))}
       </select>
     </div>
+  )
+}
+
+function formatMededelingPeriode(item) {
+  const van = formatDateNL(item.datum_van)
+  const tot = item.datum_tot && item.datum_tot !== item.datum_van ? formatDateNL(item.datum_tot) : ''
+  return tot ? `${van} t/m ${tot}` : van
+}
+
+function MededelingenIconButton({ count, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={count > 0 ? `Mededelingen, ${count} voor vandaag` : 'Mededelingen'}
+      style={{
+        position: 'relative',
+        flexShrink: 0,
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        border: '1px solid var(--app-border)',
+        background: count > 0 ? 'rgba(220, 38, 38, 0.12)' : 'transparent',
+        color: count > 0 ? '#ef4444' : 'var(--app-muted)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'pointer',
+        padding: 0,
+      }}
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
+      {count > 0 ? (
+        <span
+          style={{
+            position: 'absolute',
+            top: 4,
+            right: 4,
+            minWidth: 16,
+            height: 16,
+            borderRadius: 8,
+            background: '#dc2626',
+            color: '#fff',
+            fontSize: 10,
+            fontWeight: 700,
+            lineHeight: '16px',
+            textAlign: 'center',
+            padding: '0 4px',
+          }}
+        >
+          {count > 9 ? '9+' : count}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+function MededelingenSheet({ items, onClose }) {
+  return createPortal(
+    <div
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 10050,
+        background: 'rgba(0,0,0,0.55)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: 520,
+          maxHeight: '80vh',
+          overflowY: 'auto',
+          WebkitOverflowScrolling: 'touch',
+          background: 'var(--app-panel)',
+          borderTopLeftRadius: 18,
+          borderTopRightRadius: 18,
+          padding: '16px 16px calc(20px + env(safe-area-inset-bottom, 0px))',
+          color: 'var(--app-text)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 16 }}>Mededelingen</div>
+            <div style={{ fontSize: 12, opacity: 0.65, marginTop: 2 }}>Vandaag · alleen-lezen</div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 10,
+              border: '1px solid var(--app-border)',
+              background: 'transparent',
+              color: 'var(--app-text)',
+              fontFamily: 'inherit',
+              cursor: 'pointer',
+            }}
+          >
+            Sluiten
+          </button>
+        </div>
+
+        {items.length === 0 ? (
+          <div style={{ padding: '20px 4px', fontSize: 14, opacity: 0.7 }}>
+            Geen mededelingen voor vandaag.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {items.map((m) => (
+              <div
+                key={m.id}
+                style={{
+                  padding: 12,
+                  borderRadius: 12,
+                  border: '1px solid rgba(220, 38, 38, 0.28)',
+                  background: 'rgba(220, 38, 38, 0.08)',
+                }}
+              >
+                <div style={{ fontSize: 11, opacity: 0.65, marginBottom: 6 }}>{formatMededelingPeriode(m)}</div>
+                <div style={{ fontSize: 15, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.tekst}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
   )
 }
 
