@@ -3420,47 +3420,46 @@ function formatMededelingPeriode(item) {
 }
 
 function MededelingenIconButton({ count, onClick }) {
+  const hasItems = count > 0
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={count > 0 ? `Mededelingen, ${count} voor vandaag` : 'Mededelingen'}
+      aria-label={hasItems ? `Mededelingen, ${count} voor vandaag` : 'Mededelingen'}
       style={{
-        position: 'relative',
         flexShrink: 0,
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        border: '1px solid var(--app-border)',
-        background: count > 0 ? 'rgba(220, 38, 38, 0.12)' : 'transparent',
-        color: count > 0 ? '#ef4444' : 'var(--app-muted)',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'center',
+        gap: 6,
+        padding: '8px 10px',
+        borderRadius: 12,
+        border: hasItems ? '1px solid rgba(220, 38, 38, 0.45)' : '1px solid var(--app-border)',
+        background: hasItems ? 'rgba(220, 38, 38, 0.14)' : 'var(--app-bg)',
+        color: hasItems ? '#ef4444' : 'var(--app-text)',
+        fontFamily: 'inherit',
+        fontSize: 12,
+        fontWeight: 600,
         cursor: 'pointer',
-        padding: 0,
       }}
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
         <path d="M13.73 21a2 2 0 0 1-3.46 0" />
       </svg>
-      {count > 0 ? (
+      Mededelingen
+      {hasItems ? (
         <span
           style={{
-            position: 'absolute',
-            top: 4,
-            right: 4,
-            minWidth: 16,
-            height: 16,
-            borderRadius: 8,
+            minWidth: 18,
+            height: 18,
+            borderRadius: 9,
             background: '#dc2626',
             color: '#fff',
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: 700,
-            lineHeight: '16px',
+            lineHeight: '18px',
             textAlign: 'center',
-            padding: '0 4px',
+            padding: '0 5px',
           }}
         >
           {count > 9 ? '9+' : count}
